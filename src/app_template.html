@@ -457,6 +457,9 @@ p.note{font-size:12.5px;color:var(--muted);margin:-4px 0 0}
 .rngbox input[type=range]:focus-visible::-webkit-slider-thumb{outline:2px solid var(--accent);outline-offset:2px}
 .rngbox input[type=range]:focus-visible::-moz-range-thumb{outline:2px solid var(--accent);outline-offset:2px}
 .rnghint{margin:8px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums}
+.rnghint.warn{color:var(--gold)}
+.btn[disabled]{opacity:.45}
+@media (hover:hover){.btn[disabled]:hover{border-color:var(--line)}}
 </style>
 
 </head>
@@ -1968,8 +1971,10 @@ function clampRange(r){
 function rangeNow(){ exRange = clampRange(exRange); return exRange; }
 function examPlan(){
   var r = rangeNow(), mx = deckMax();
+  var onlyNew = examMode === 'new';
   var gen = [], lnd = [], allLnd = [];
   Q.forEach(function(q){
+    if(onlyNew && !isNew(q.id)) return;   /* only what has never been opened */
     if(q.g === 'gen'){
       if(q.id >= r[0] && q.id <= r[1]) gen.push(q.id);
     } else if(q.g === land){
@@ -1993,7 +1998,7 @@ function examPlan(){
   var nq = want + landWant;
   return { a:r[0], b:r[1], full:(r[0] === 1 && r[1] === mx), gen:gen, want:want,
            lndFrom:lndFrom, landWant:landWant, pool:gen.length + lnd.length,
-           n:nq, mins:minsOf(nq), pass:passOf(nq) };
+           onlyNew:onlyNew, n:nq, mins:minsOf(nq), pass:passOf(nq) };
 }
 function weightedPick(ids, n){
   var pool = ids.slice(), out = [];
@@ -2117,11 +2122,14 @@ function drawExamIntro(root){
   var f = el('div','field');
   f.appendChild(el('label',null, t('exam_mode_label')));
   var ms = document.createElement('select');
-  [['random','exam_mode_random'],['weak','exam_mode_weak']].forEach(function(p){
+  [['random','exam_mode_random'],['weak','exam_mode_weak'],['new','exam_mode_new']].forEach(function(p){
     var o=document.createElement('option'); o.value=p[0]; o.textContent=t(p[1]);
     if(examMode===p[0]) o.selected=true; ms.appendChild(o);
   });
-  ms.addEventListener('change', function(){ examMode = ms.value; lsSet('examMode',examMode); });
+  ms.addEventListener('change', function(){
+    examMode = ms.value; lsSet('examMode', examMode);
+    paintRange();   /* the pool, the length and the pass mark all depend on the mode */
+  });
   f.appendChild(ms);
   box.appendChild(f);
 
@@ -2146,6 +2154,8 @@ function drawExamIntro(root){
     i.setAttribute('aria-label', aria);
     return i;
   }
+  var go2 = el('button','btn primary wide', t('exam_start')); go2.type='button';
+  go2.addEventListener('click', function(){ if(!go2.disabled) newExam(); });
   var r0 = rangeNow();
   var inA = mkNum(r0[0], t('exam_range_from')), inB = mkNum(r0[1], t('exam_range_to'));
   var nums = el('div','rngnums');
@@ -2175,6 +2185,15 @@ function drawExamIntro(root){
     slA.style.zIndex = pinned ? '4' : '2';
     slB.style.zIndex = pinned ? '2' : '3';
     var p = examPlan();
+    var empty = p.n === 0;
+    go2.disabled = empty;
+    if(empty){
+      hint.textContent = p.onlyNew ? t('exam_mode_new_none') : t('exam_range_none');
+      hint.classList.add('warn');
+      allb.hidden = false;
+      return;
+    }
+    hint.classList.remove('warn');
     /* keep each "·" on the line it closes, instead of starting the next one */
     var MDOT = String.fromCharCode(0xB7), NBSP = String.fromCharCode(0xA0);
     hint.textContent = tf('exam_range_now', { k:p.pool, n:p.n, m:p.mins, p:p.pass })
@@ -2214,8 +2233,6 @@ function drawExamIntro(root){
   box.appendChild(f2);
 
   var foot = el('div','cardfoot');
-  var go2 = el('button','btn primary wide', t('exam_start')); go2.type='button';
-  go2.addEventListener('click', newExam);
   foot.appendChild(go2);
   box.appendChild(foot);
   root.appendChild(box);
