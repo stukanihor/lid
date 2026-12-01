@@ -1,0 +1,305 @@
+--- app_template.html
++++ app_template.html
+@@ -104,6 +104,11 @@
+ .cheatbar .btn{white-space:nowrap;padding:7px 11px;font-size:12.5px;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ @media (max-width:460px){ .cheatbar b{display:none} .cheatbar .btn{flex:1 1 auto;text-align:center} }
+ .cheatmsg{flex:0 0 auto;background:var(--gold-soft);border-bottom:1px solid var(--line);color:var(--ink);font-size:12.5px;line-height:1.4;padding:9px max(14px,env(safe-area-inset-left,0px))}
++.chjump{flex:0 0 auto;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;background:var(--surface);border-bottom:1px solid var(--line);padding:8px max(14px,env(safe-area-inset-left,0px)) 8px max(14px,env(safe-area-inset-right,0px))}
++.chjump::-webkit-scrollbar{display:none}
++.chjump .chip{flex:0 0 auto;padding:6px 11px;font-size:12.5px;font-variant-numeric:tabular-nums;border-radius:999px;white-space:nowrap}
++.chjump .chresume{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
++@media (hover:hover){.chjump .chresume:hover{border-color:var(--accent)}}
+ .cheatbody{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px max(14px,env(safe-area-inset-left,0px)) calc(28px + env(safe-area-inset-bottom,0px))}
+ .cheatdoc{max-width:720px;margin:0 auto}
+ .cheatdoc h1{font-family:var(--serif);font-size:21px;margin:0 0 4px}
+@@ -128,7 +133,7 @@
+ @media print{
+   body.cheating>*{display:none!important}
+   body.cheating .cheat{display:block!important;position:static;background:#fff;color:#000}
+-  body.cheating .cheatbar{display:none!important}
++  body.cheating .cheatbar,body.cheating .chjump{display:none!important}
+   body.cheating .cheatbody{overflow:visible;padding:0;height:auto}
+   .cheatdoc{max-width:none}
+   .chitem{page-break-inside:avoid;margin:0 0 7pt;padding:7pt 9pt;border:0.6pt solid #ccc;border-radius:5pt;background:#fbfaf8}
+@@ -469,6 +474,7 @@
+     </div>
+     <button class="iconbtn themesync" id="themeTop" type="button" title="Тема" aria-label="Тема">◐</button>
+     <button class="iconbtn" id="panelBtn" type="button" title="Подборки, поиск, номера" aria-label="Подборки, поиск, номера" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.4"/><path d="M13.2 13.2 L17 17"/></svg></button>
++    <button class="iconbtn" id="listBtn" type="button" title="Все ответы" aria-label="Все ответы"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.4 5.4h9M7.4 10h9M7.4 14.6h9"/><path d="M3.7 5.4h.01M3.7 10h.01M3.7 14.6h.01"/></svg></button>
+     <div class="tabs" role="tablist">
+       <button role="tab" data-view="cards" aria-selected="true">Карточки</button>
+       <button role="tab" data-view="exam" aria-selected="false">Экзамен</button>
+@@ -517,6 +523,21 @@
+ var Q = JSON.parse(document.getElementById('qdata').textContent);
+ var IMG = JSON.parse(document.getElementById('imgdata').textContent);
+ var byId = {}; Q.forEach(function(q){ byId[q.id] = q; });
++/* The source data runs the 16 Länder end to end (301..460). The official catalogue is
++   300 general questions plus 10 for your own Land, so each Land's block shows as 301..310. */
++var DNUM = {};
++(function buildDnum(){
++  var byLand = {};
++  Q.forEach(function(q){
++    if(q.g === 'gen'){ DNUM[q.id] = q.id; return; }
++    (byLand[q.g] = byLand[q.g] || []).push(q.id);
++  });
++  Object.keys(byLand).forEach(function(k){
++    byLand[k].sort(function(a, b){ return a - b; })
++             .forEach(function(id, i){ DNUM[id] = 300 + i + 1; });
++  });
++})();
++function dnum(id){ return DNUM[id] || id; }
+ var I18N = JSON.parse(document.getElementById('i18ndata').textContent);
+ var LANGS = ['ru','uk','en','de','es','it','pl','ro','bg','sr','sl','tr','ar','fa'];
+ var lang = lsGet('lang', null);
+@@ -557,8 +578,15 @@
+ function passOf(n){ return Math.max(1, Math.ceil(n * PASS / TOTAL_EXAM)); }
+ function passOkOf(n){ return Math.max(1, Math.ceil(n * PASS_OK / TOTAL_EXAM)); }
+ function minsOf(n){ return Math.max(3, Math.round(n * EXAM_MIN / TOTAL_EXAM)); }
+-var GEN_MAX = 0;
+-function genMax(){ if(!GEN_MAX) GEN_MAX = Q.filter(function(q){ return q.g === 'gen'; }).length || 300; return GEN_MAX; }
++var DECK_MAX = 0;
++function deckMax(){
++  if(!DECK_MAX){
++    var m = 0;
++    Q.forEach(function(q){ var d = dnum(q.id); if(d > m) m = d; });
++    DECK_MAX = m || 310;
++  }
++  return DECK_MAX;
++}
+ var DAY = 86400000;
+ var BOXES = [0, 1, 3, 7, 21, 60];
+ var LEARNED_BOX = 3;
+@@ -793,7 +821,7 @@
+   var rtl = isRTL();
+   var card = el('div','card');
+   var meta = el('div','qmeta');
+-  meta.appendChild(el('span','pill', tf('q_num', { n: q.id })));
++  meta.appendChild(el('span','pill', tf('q_num', { n: dnum(q.id) })));
+   if(q.g !== 'gen') meta.appendChild(el('span','pill land', LAND_SHORT[q.g] || q.g));
+   else if(q.th) meta.appendChild(el('span','pill th', TOPICS[q.th]));
+   if(ru) meta.appendChild(el('span','pill ru', t('pill_ru')));
+@@ -908,7 +936,7 @@
+ function hay(q){
+   if(q._hl !== lang){
+     var tx = trOf(q, lang);
+-    q._h = (q.id + ' ' + q.t + ' ' + q.o.join(' ') + ' ' + tx.t + ' ' + tx.o.join(' ')).toLowerCase();
++    q._h = (dnum(q.id) + ' ' + q.id + ' ' + q.t + ' ' + q.o.join(' ') + ' ' + tx.t + ' ' + tx.o.join(' ')).toLowerCase();
+     q._hl = lang;
+   }
+   return q._h;
+@@ -969,7 +997,7 @@
+     hits.slice(0,40).forEach(function(x, i){
+       var b = document.createElement('button'); b.type = 'button';
+       var de = el('span','de');
+-      de.appendChild(el('span','num', tf('q_num', { n: x.id }) + '  '));
++      de.appendChild(el('span','num', tf('q_num', { n: dnum(x.id) }) + '  '));
+       de.appendChild(hlText('span', null, x.t, needle));
+       b.appendChild(de);
+       if(canTranslate()) b.appendChild(hlText('span','ru', trOf(x, lang).t, needle));
+@@ -1274,8 +1302,9 @@
+     g.items.forEach(function(q){
+       var tx = trOf(q, lang), ex = exOf(q, lang);
+       var it = el('div','chitem');
++      it.setAttribute('data-n', String(dnum(q.id)));
+       var top = el('p','chhead');
+-      top.appendChild(el('b', null, tf('q_num', { n: q.id })));
++      top.appendChild(el('b', null, tf('q_num', { n: dnum(q.id) })));
+       var tag = cheatTag(q);
+       if(tag) top.appendChild(document.createTextNode(tag));
+       it.appendChild(top);
+@@ -1355,7 +1384,7 @@
+     g.items.forEach(function(q){
+       var tx = trOf(q, lang), ex = exOf(q, lang);
+       var tag = cheatTag(q);
+-      out.push('<div class="it"><p class="hd"><b>' + esc(tf('q_num', { n: q.id })) + '</b>' + (tag ? esc(tag) : '') + '</p>');
++      out.push('<div class="it"><p class="hd"><b>' + esc(tf('q_num', { n: dnum(q.id) })) + '</b>' + (tag ? esc(tag) : '') + '</p>');
+       out.push('<p class="q">' + esc(q.t) + '</p>');
+       if(canTranslate() && tx.t && tx.t !== q.t) out.push('<p class="tr">' + esc(tx.t) + '</p>');
+       if(q.img && q.img.length){
+@@ -1389,10 +1418,77 @@
+   cl.addEventListener('click', closeCheat);
+   bar.appendChild(cl);
+   ov.appendChild(bar);
++
+   var body = el('div','cheatbody');
+   body.appendChild(cheatNode());
++
++  /* jump bar: blocks of 50, plus a chip back to wherever reading stopped last time */
++  var jump = el('div','chjump');
++  jump.setAttribute('role','group');
++  jump.setAttribute('aria-label', t('cheat_jump'));
++  var mx = deckMax(), STEP = 50, chips = [], resume = null;
++  function goNum(num){
++    var it = body.querySelector('.chitem[data-n="' + num + '"]');
++    if(!it){
++      /* nearest entry at or after that number */
++      var all = body.querySelectorAll('.chitem');
++      for(var i = 0; i < all.length; i++){
++        if(Number(all[i].getAttribute('data-n')) >= num){ it = all[i]; break; }
++      }
++    }
++    if(!it) return;
++    body.scrollTop = it.offsetTop - body.offsetTop - 10;
++    markChips();
++  }
++  var saved = Number(lsGet('chpos', 0)) || 0;
++  if(saved > 1 && saved <= mx){
++    resume = el('button','ghost chip chresume', tf('cheat_resume', { n: saved })); resume.type='button';
++    resume.addEventListener('click', function(){ goNum(saved); });
++    jump.appendChild(resume);
++  }
++  for(var st = 1; st <= mx; st += STEP){
++    (function(a){
++      var bq = Math.min(a + STEP - 1, mx);
++      var c = el('button','ghost chip', a + '–' + bq); c.type='button';
++      c.dir = 'ltr';   /* keep "1-50" from reading as "50-1" in Arabic and Farsi */
++      c.setAttribute('data-a', String(a)); c.setAttribute('data-b', String(bq));
++      c.addEventListener('click', function(){ goNum(a); });
++      chips.push(c); jump.appendChild(c);
++    })(st);
++  }
++  function curNum(){
++    /* the entry sitting at the top of the viewport, with a little slack
++       so a jump that lands 10px short still reads as that entry */
++    var all = body.querySelectorAll('.chitem');
++    var top = body.scrollTop + body.offsetTop + 28, last = 0;
++    for(var i = 0; i < all.length; i++){
++      if(all[i].offsetTop <= top) last = Number(all[i].getAttribute('data-n'));
++      else break;
++    }
++    return last || 1;
++  }
++  function markChips(){
++    var cn = curNum();
++    chips.forEach(function(c){
++      var a = Number(c.getAttribute('data-a')), bq = Number(c.getAttribute('data-b'));
++      c.setAttribute('aria-pressed', (cn >= a && cn <= bq) ? 'true' : 'false');
++    });
++  }
++  var tick = 0;
++  body.addEventListener('scroll', function(){
++    if(tick) return;
++    tick = requestAnimationFrame(function(){
++      tick = 0;
++      markChips();
++      var cn = curNum();
++      if(cn > 1) lsSet('chpos', cn); else lsSet('chpos', 0);
++    });
++  }, { passive:true });
++
++  ov.appendChild(jump);
+   ov.appendChild(body);
+   document.body.appendChild(ov);
++  markChips();
+   document.body.classList.add('cheating');
+   document.addEventListener('keydown', cheatEsc);
+ }
+@@ -1546,7 +1642,7 @@
+ 
+     g.items.forEach(function(q){
+       var tx = trOf(q, lang), ex = exOf(q, lang), tr = canTranslate();
+-      var tag = cheatTag(q), num = tf('q_num', { n: q.id });
++      var tag = cheatTag(q), num = tf('q_num', { n: dnum(q.id) });
+       var rows = [];
+       rows.push({ k: 'head', num: num, tag: tag, h: 18 });
+       rows.push({ k: 'q', f: FSB, s: 10.5, c: INK, lines: wrapPdf(FSB, q.t, 10.5, txtw), lh: 14.4, gap: 4 });
+@@ -1856,7 +1952,7 @@
+ var exRange = lsGet('exrange', null);
+ var MIN_SPAN = 10;   /* keeps the two handles apart, so neither can get buried */
+ function clampRange(r){
+-  var mx = genMax(), span = Math.min(MIN_SPAN, mx);
++  var mx = deckMax(), span = Math.min(MIN_SPAN, mx);
+   var a = Math.round(Number(r && r[0])), b = Math.round(Number(r && r[1]));
+   if(!isFinite(a) || a < 1) a = 1;
+   if(!isFinite(b) || b < 1) b = mx;
+@@ -1870,12 +1966,32 @@
+ }
+ function rangeNow(){ exRange = clampRange(exRange); return exRange; }
+ function examPlan(){
+-  var r = rangeNow(), mx = genMax();
+-  var gen = Q.filter(function(q){ return q.g === 'gen' && q.id >= r[0] && q.id <= r[1]; })
+-             .map(function(q){ return q.id; });
+-  var want = Math.min(TOTAL_EXAM - EXAM_LAND, gen.length);
+-  var nq = want + EXAM_LAND;
++  var r = rangeNow(), mx = deckMax();
++  var gen = [], lnd = [], allLnd = [];
++  Q.forEach(function(q){
++    if(q.g === 'gen'){
++      if(q.id >= r[0] && q.id <= r[1]) gen.push(q.id);
++    } else if(q.g === land){
++      allLnd.push(q.id);
++      var d = dnum(q.id);
++      if(d >= r[0] && d <= r[1]) lnd.push(q.id);
++    }
++  });
++  var want, lndFrom, landWant;
++  if(gen.length){
++    /* general questions in range: the 3 Land questions come on top, as in the real exam */
++    want = Math.min(TOTAL_EXAM - EXAM_LAND, gen.length);
++    lndFrom = allLnd;
++    landWant = Math.min(EXAM_LAND, allLnd.length);
++  } else {
++    /* the range picks out Land questions only: drill those alone */
++    want = 0;
++    lndFrom = lnd;
++    landWant = Math.min(TOTAL_EXAM, lnd.length);
++  }
++  var nq = want + landWant;
+   return { a:r[0], b:r[1], full:(r[0] === 1 && r[1] === mx), gen:gen, want:want,
++           lndFrom:lndFrom, landWant:landWant, pool:gen.length + lnd.length,
+            n:nq, mins:minsOf(nq), pass:passOf(nq) };
+ }
+ function weightedPick(ids, n){
+@@ -1898,9 +2014,8 @@
+ }
+ function newExam(){
+   var p = examPlan();
+-  var lnd = Q.filter(function(q){ return q.g === land; }).map(function(q){ return q.id; });
+   var pickGen = examMode === 'weak' ? weightedPick(p.gen, p.want) : shuffled(p.gen).slice(0, p.want);
+-  var pickLnd = examMode === 'weak' ? weightedPick(lnd, EXAM_LAND) : shuffled(lnd).slice(0, EXAM_LAND);
++  var pickLnd = examMode === 'weak' ? weightedPick(p.lndFrom, p.landWant) : shuffled(p.lndFrom).slice(0, p.landWant);
+   exam = { ids: pickGen.concat(pickLnd), pos:0, ans:{}, left:p.mins*60, total:p.mins*60,
+            done:false, flipped:false, mode:examMode, a:p.a, b:p.b, full:p.full };
+   startTimer(); drawExam();
+@@ -2009,11 +2124,11 @@
+   f.appendChild(ms);
+   box.appendChild(f);
+ 
+-  var mx = genMax();
++  var mx = deckMax();
+   var rf = el('div','field');
+   var rhead = el('div','rnghead');
+   rhead.appendChild(el('label',null, t('exam_range_label')));
+-  var allb = el('button','ghost rngall', t('exam_range_all')); allb.type='button';
++  var allb = el('button','ghost rngall', tf('exam_range_all', { n: mx })); allb.type='button';
+   rhead.appendChild(allb);
+   rf.appendChild(rhead);
+ 
+@@ -2060,7 +2175,7 @@
+     slB.style.zIndex = pinned ? '2' : '3';
+     var p = examPlan();
+     /* keep each "·" on the line it closes, instead of starting the next one */
+-    hint.textContent = tf('exam_range_now', { k:p.gen.length, n:p.n, m:p.mins, p:p.pass })
++    hint.textContent = tf('exam_range_now', { k:p.pool, n:p.n, m:p.mins, p:p.pass })
+                          .replace(/ · /g, ' · ');
+     allb.hidden = p.full;
+   }
+@@ -2675,6 +2790,8 @@
+   });
+   var pbx = document.getElementById('panelBtn');
+   if(pbx) pbx.setAttribute('aria-label', t('panel_title'));
++  var lsb = document.getElementById('listBtn');
++  if(lsb){ lsb.title = t('cheat_title'); lsb.setAttribute('aria-label', t('cheat_title')); }
+   var lt = document.getElementById('langTag');
+   if(lt) lt.textContent = LANG_CODE[lang];
+   var lbtn = document.getElementById('langBtn');
+@@ -2682,6 +2799,9 @@
+   applyTheme();
+   applyAnim();
+ }
++document.getElementById('listBtn').addEventListener('click', function(){
++  closeLandMenu(); closeLangMenu(); openCheat();
++});
+ document.getElementById('themeTop').addEventListener('click', function(){
+   theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+   lsSet('theme', theme); applyTheme();
