@@ -6,8 +6,12 @@ updates arrive gzipped and base64-encoded. This step turns them back into plain,
 readable sources and removes the transport file, so the repository only ever
 holds the real thing.
 
-src/_incoming/app_template.html.gz.b64  ->  src/app_template.html
-src/_incoming/data/i18n.json.gz.b64     ->  src/data/i18n.json
+A delivered file lands at the matching path under src/. Three kinds are
+understood, and any of them may arrive wrapped in .gz.b64:
+
+  app_template.html              ->  replaces src/app_template.html
+  app_template.html.patch        ->  unified diff applied to it
+  data/i18n.overlay.json         ->  merged into src/data/i18n.json
 """
 import base64, gzip, json, os, subprocess, sys
 
@@ -27,24 +31,30 @@ def merge(into, patch):
             into[k] = v
 
 
+# pass 1: anything delivered gzipped and base64-encoded becomes a plain file
+# here in the inbox, so pass 2 sees it as if it had been sent as text. Text can
+# lose its backslash escapes on the way in; base64 cannot.
+for dirpath, _dirs, files in os.walk(INBOX):
+    for name in sorted(files):
+        if not name.endswith(SUFFIX):
+            continue
+        src = os.path.join(dirpath, name)
+        dst = src[:-len(SUFFIX)]
+        text = open(src, encoding='utf-8').read()
+        # a leading comment line keeps the payload from looking like bare base64
+        body = ''.join(ln for ln in text.splitlines() if not ln.startswith('#'))
+        open(dst, 'wb').write(gzip.decompress(base64.b64decode(body)))
+        os.remove(src)
+        print('decoded %s' % name)
+
+# pass 2: put every delivered file where it belongs
 found = 0
 for dirpath, _dirs, files in os.walk(INBOX):
     for name in sorted(files):
         src = os.path.join(dirpath, name)
         rel = os.path.relpath(src, INBOX)
 
-        if name.endswith(SUFFIX):
-            # whole file, gzipped and base64-encoded
-            dst = os.path.join(ROOT, 'src', rel[:-len(SUFFIX)])
-            text = open(src, encoding='utf-8').read()
-            # a leading comment line keeps the payload from looking like bare base64
-            body = ''.join(ln for ln in text.splitlines() if not ln.startswith('#'))
-            raw = gzip.decompress(base64.b64decode(body))
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            open(dst, 'wb').write(raw)
-            print('unpacked %s -> src/%s (%d bytes)' % (name, rel[:-len(SUFFIX)], len(raw)))
-
-        elif name.endswith('.patch'):
+        if name.endswith('.patch'):
             # unified diff against the file of the same name
             dst = os.path.join(ROOT, 'src', rel[:-len('.patch')])
             if not os.path.exists(dst):
@@ -52,7 +62,7 @@ for dirpath, _dirs, files in os.walk(INBOX):
             r = subprocess.run(['patch', '--batch', '--forward', '--strip=0', dst, src],
                                capture_output=True, text=True)
             if r.returncode != 0:
-                sys.exit('patch %s did not apply:\n%s%s' % (name, r.stdout, r.stderr))
+                sys.exit(' '.join(['patch', name, 'did not apply:', r.stdout, r.stderr]))
             print('patched src/%s' % rel[:-len('.patch')])
 
         elif name.endswith('.overlay.json'):
@@ -72,8 +82,11 @@ for dirpath, _dirs, files in os.walk(INBOX):
             print('merged %s into src/%s' % (name, rel[:-len('.overlay.json')] + '.json'))
 
         else:
-            print('ignoring %s' % rel)
-            continue
+            # a whole source file, sent as-is
+            dst = os.path.join(ROOT, 'src', rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            open(dst, 'wb').write(open(src, 'rb').read())
+            print('placed src/%s (%d bytes)' % (rel, os.path.getsize(dst)))
 
         os.remove(src)
         found += 1
