@@ -1,0 +1,47 @@
+name: Build site
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'index.html'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Recover sources from the committed page (first run only)
+        run: python tools/extract.py
+
+      - name: Apply delivered changes
+        run: python tools/intake.py
+
+      - name: Build index.html
+        run: python tools/build.py
+
+      - name: Commit the result
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+          else
+            git commit -m "Build site [skip ci]"
+            git push
+          fi
