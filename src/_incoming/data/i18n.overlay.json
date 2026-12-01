@@ -1,0 +1,72 @@
+{
+ "ar": {
+  "cheat_jump": "الانتقال إلى سؤال",
+  "cheat_resume": "متابعة · رقم {n}",
+  "exam_range_all": "الكل ({n})"
+ },
+ "bg": {
+  "cheat_jump": "Към въпрос",
+  "cheat_resume": "Продължи · № {n}",
+  "exam_range_all": "Всички {n}"
+ },
+ "de": {
+  "cheat_jump": "Zu Frage springen",
+  "cheat_resume": "Weiter · Nr. {n}",
+  "exam_range_all": "Alle {n}"
+ },
+ "en": {
+  "cheat_jump": "Jump to question",
+  "cheat_resume": "Resume · No. {n}",
+  "exam_range_all": "All {n}"
+ },
+ "es": {
+  "cheat_jump": "Ir a la pregunta",
+  "cheat_resume": "Continuar · n.º {n}",
+  "exam_range_all": "Todas ({n})"
+ },
+ "fa": {
+  "cheat_jump": "رفتن به پرسش",
+  "cheat_resume": "ادامه · شماره {n}",
+  "exam_range_all": "همه ({n})"
+ },
+ "it": {
+  "cheat_jump": "Vai alla domanda",
+  "cheat_resume": "Riprendi · n. {n}",
+  "exam_range_all": "Tutte ({n})"
+ },
+ "pl": {
+  "cheat_jump": "Przejdź do pytania",
+  "cheat_resume": "Wróć · nr {n}",
+  "exam_range_all": "Wszystkie {n}"
+ },
+ "ro": {
+  "cheat_jump": "Sari la întrebare",
+  "cheat_resume": "Continuă · nr. {n}",
+  "exam_range_all": "Toate {n}"
+ },
+ "ru": {
+  "cheat_jump": "Перейти к вопросу",
+  "cheat_resume": "Продолжить · № {n}",
+  "exam_range_all": "Все {n}"
+ },
+ "sl": {
+  "cheat_jump": "Skoči na vprašanje",
+  "cheat_resume": "Nadaljuj · št. {n}",
+  "exam_range_all": "Vseh {n}"
+ },
+ "sr": {
+  "cheat_jump": "Idi na pitanje",
+  "cheat_resume": "Nastavi · br. {n}",
+  "exam_range_all": "Svih {n}"
+ },
+ "tr": {
+  "cheat_jump": "Soruya git",
+  "cheat_resume": "Devam · No. {n}",
+  "exam_range_all": "Tümü ({n})"
+ },
+ "uk": {
+  "cheat_jump": "Перейти до питання",
+  "cheat_resume": "Продовжити · № {n}",
+  "exam_range_all": "Усі {n}"
+ }
+}
